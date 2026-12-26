@@ -6,6 +6,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
@@ -39,23 +40,51 @@ object GeminiClient {
             client.newCall(request).execute().use { response ->
                 val raw = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
-                    return@withContext "API hatası (${response.code}): $raw"
+                    return@withContext "API hatası (${response.code}): Lütfen biraz bekleyip tekrar dene."
                 }
                 val json = JSONObject(raw)
-                // Interactions API yanıtını oku
-                val outputs = json.optJSONArray("outputs")
-                if (outputs != null && outputs.length() > 0) {
-                    val last = outputs.optJSONObject(outputs.length() - 1)
-                    val text = last?.optString("text")
-                    if (!text.isNullOrBlank()) return@withContext text.trim()
+                val extracted = extractText(json)
+                if (!extracted.isNullOrBlank()) {
+                    extracted.trim()
+                } else {
+                    raw
                 }
-                val directText = json.optString("text")
-                if (directText.isNotBlank()) return@withContext directText.trim()
-
-                raw
             }
         } catch (e: Exception) {
             "Bağlantı hatası: ${e.localizedMessage ?: "Bilinmeyen hata"}"
         }
+    }
+
+    // Interactions API'nin farklı JSON yapılarından sadece yanıt metnini ayıklar
+    private fun extractText(obj: Any?): String? {
+        when (obj) {
+            is JSONObject -> {
+                val type = obj.optString("type")
+                if (type != "thought" && obj.has("text")) {
+                    val t = obj.optString("text")
+                    if (t.isNotBlank()) return t
+                }
+                // Bilinen dizileri sondan başa tara (son yanıt her zaman asıl cevaptır)
+                listOf("outputs", "output", "steps", "candidates", "parts").forEach { key ->
+                    val arr = obj.optJSONArray(key)
+                    if (arr != null) {
+                        for (i in arr.length() - 1 downTo 0) {
+                            val found = extractText(arr.opt(i))
+                            if (!found.isNullOrBlank()) return found
+                        }
+                    }
+                }
+                obj.optJSONObject("content")?.let { c ->
+                    extractText(c)?.let { return it }
+                }
+            }
+            is JSONArray -> {
+                for (i in obj.length() - 1 downTo 0) {
+                    val found = extractText(obj.opt(i))
+                    if (!found.isNullOrBlank()) return found
+                }
+            }
+        }
+        return null
     }
 }
