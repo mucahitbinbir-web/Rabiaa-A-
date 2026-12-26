@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.Rabia" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#9333EA</item>
+        <item name="android:statusBarColor">#0B0D14</item>
+        <item name="android:navigationBarColor">#0B0D14</item>
+    </style>
+</resources>
