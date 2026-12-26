@@ -21,7 +21,7 @@ object GeminiClient {
             return@withContext "Lütfen önce yukarıdaki kutucuğa Gemini API anahtarını gir."
         }
         try {
-            val url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=$apiKey"
+            val url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey"
             val systemText = "Senin adın Rabia. Kullanıcının sıcak, doğal ve samimi Türkçe konuşan kişisel yapay zekâ asistanısın. Yanıtların sesli okunacağı için kısa, anlaşılır ve doğal olsun."
             val payload = JSONObject().apply {
                 put("system_instruction", JSONObject().apply {
