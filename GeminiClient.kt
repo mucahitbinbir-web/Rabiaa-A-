@@ -6,7 +6,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
@@ -21,31 +20,39 @@ object GeminiClient {
             return@withContext "Lütfen önce yukarıdaki kutucuğa Gemini API anahtarını gir."
         }
         try {
-            val url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey"
-            val systemText = "Senin adın Rabia. Kullanıcının sıcak, doğal ve samimi Türkçe konuşan kişisel yapay zekâ asistanısın. Yanıtların sesli okunacağı için kısa, anlaşılır ve doğal olsun."
+            val url = "https://generativelanguage.googleapis.com/v1beta/interactions"
+            val fullPrompt = "Senin adın Rabia. Kullanıcının sıcak, doğal ve samimi Türkçe konuşan kişisel yapay zekâ asistanısın. Yanıtların sesli okunacağı için kısa, anlaşılır ve doğal olsun.\n\nKullanıcı: $prompt"
+
             val payload = JSONObject().apply {
-                put("system_instruction", JSONObject().apply {
-                    put("parts", JSONArray().put(JSONObject().put("text", systemText)))
-                })
-                put("contents", JSONArray().put(
-                    JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))
-                ))
+                put("model", "gemini-4-hydrogen")
+                put("input", fullPrompt)
             }
+
             val body = payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
-            val request = Request.Builder().url(url).post(body).build()
+            val request = Request.Builder()
+                .url(url)
+                .addHeader("Content-Type", "application/json")
+                .addHeader("x-goog-api-key", apiKey.trim())
+                .post(body)
+                .build()
+
             client.newCall(request).execute().use { response ->
                 val raw = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
-                    return@withContext "API hatası (${response.code}). Lütfen anahtarını kontrol et."
+                    return@withContext "API hatası (${response.code}): $raw"
                 }
                 val json = JSONObject(raw)
-                val text = json.optJSONArray("candidates")
-                    ?.optJSONObject(0)
-                    ?.optJSONObject("content")
-                    ?.optJSONArray("parts")
-                    ?.optJSONObject(0)
-                    ?.optString("text")
-                text?.trim() ?: "Yanıt alınamadı."
+                // Interactions API yanıtını oku
+                val outputs = json.optJSONArray("outputs")
+                if (outputs != null && outputs.length() > 0) {
+                    val last = outputs.optJSONObject(outputs.length() - 1)
+                    val text = last?.optString("text")
+                    if (!text.isNullOrBlank()) return@withContext text.trim()
+                }
+                val directText = json.optString("text")
+                if (directText.isNotBlank()) return@withContext directText.trim()
+
+                raw
             }
         } catch (e: Exception) {
             "Bağlantı hatası: ${e.localizedMessage ?: "Bilinmeyen hata"}"
