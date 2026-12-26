@@ -25,7 +25,7 @@ object GeminiClient {
             val fullPrompt = "Senin adın Rabia. Kullanıcının sıcak, doğal ve samimi Türkçe konuşan kişisel yapay zekâ asistanısın. Yanıtların sesli okunacağı için kısa, anlaşılır ve doğal olsun.\n\nKullanıcı: $prompt"
 
             val payload = JSONObject().apply {
-                put("model", "gemini-2.5-flash")
+                put("model", "gemini-4-hydrogen")
                 put("input", fullPrompt)
             }
 
@@ -40,7 +40,7 @@ object GeminiClient {
             client.newCall(request).execute().use { response ->
                 val raw = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
-                    return@withContext "API hatası (${response.code}): Lütfen biraz bekleyip tekrar dene."
+                    return@withContext "API hatası (${response.code}): $raw"
                 }
                 val json = JSONObject(raw)
                 val extracted = extractText(json)
@@ -55,7 +55,6 @@ object GeminiClient {
         }
     }
 
-    // Interactions API'nin farklı JSON yapılarından sadece yanıt metnini ayıklar
     private fun extractText(obj: Any?): String? {
         when (obj) {
             is JSONObject -> {
@@ -64,7 +63,6 @@ object GeminiClient {
                     val t = obj.optString("text")
                     if (t.isNotBlank()) return t
                 }
-                // Bilinen dizileri sondan başa tara (son yanıt her zaman asıl cevaptır)
                 listOf("outputs", "output", "steps", "candidates", "parts").forEach { key ->
                     val arr = obj.optJSONArray(key)
                     if (arr != null) {
