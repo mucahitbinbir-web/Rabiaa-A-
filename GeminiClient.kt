@@ -25,7 +25,7 @@ object GeminiClient {
             val fullPrompt = "Senin adın Rabia. Kullanıcının sıcak, doğal ve samimi Türkçe konuşan kişisel yapay zekâ asistanısın. Yanıtların sesli okunacağı için kısa, anlaşılır ve doğal olsun.\n\nKullanıcı: $prompt"
 
             val payload = JSONObject().apply {
-                put("model", "gemini-4-hydrogen")
+                put("model", "gemini-2.5-flash")
                 put("input", fullPrompt)
             }
 
