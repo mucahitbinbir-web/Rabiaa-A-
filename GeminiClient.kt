@@ -18,22 +18,33 @@ object GeminiClient {
 
     suspend fun ask(apiKey: String, prompt: String): String = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) {
-            return@withContext "Lütfen önce yukarıdaki kutucuğa Gemini API anahtarını gir."
+            return@withContext "Lütfen önce yukarıdaki kutucuğa Groq API anahtarını (gsk_...) gir."
         }
         try {
-            val url = "https://generativelanguage.googleapis.com/v1beta/interactions"
-            val fullPrompt = "Senin adın Rabia. Kullanıcının sıcak, doğal ve samimi Türkçe konuşan kişisel yapay zekâ asistanısın. Yanıtların sesli okunacağı için kısa, anlaşılır ve doğal olsun.\n\nKullanıcı: $prompt"
+            val url = "https://api.groq.com/openai/v1/chat/completions"
+
+            val messages = JSONArray().apply {
+                put(JSONObject().apply {
+                    put("role", "system")
+                    put("content", "Senin adın Rabia. Kullanıcının sıcak, doğal ve samimi Türkçe konuşan kişisel yapay zekâ asistanısın. Yanıtların sesli okunacağı için kısa, anlaşılır ve doğal olsun.")
+                })
+                put(JSONObject().apply {
+                    put("role", "user")
+                    put("content", prompt)
+                })
+            }
 
             val payload = JSONObject().apply {
-                put("model", "gemini-4-hydrogen")
-                put("input", fullPrompt)
+                put("model", "llama-3.3-70b-versatile")
+                put("messages", messages)
+                put("temperature", 0.7)
             }
 
             val body = payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
             val request = Request.Builder()
                 .url(url)
                 .addHeader("Content-Type", "application/json")
-                .addHeader("x-goog-api-key", apiKey.trim())
+                .addHeader("Authorization", "Bearer ${apiKey.trim()}")
                 .post(body)
                 .build()
 
@@ -43,46 +54,19 @@ object GeminiClient {
                     return@withContext "API hatası (${response.code}): $raw"
                 }
                 val json = JSONObject(raw)
-                val extracted = extractText(json)
-                if (!extracted.isNullOrBlank()) {
-                    extracted.trim()
-                } else {
-                    raw
+                val choices = json.optJSONArray("choices")
+                if (choices != null && choices.length() > 0) {
+                    val content = choices.optJSONObject(0)
+                        ?.optJSONObject("message")
+                        ?.optString("content")
+                    if (!content.isNullOrBlank()) {
+                        return@withContext content.trim()
+                    }
                 }
+                raw
             }
         } catch (e: Exception) {
             "Bağlantı hatası: ${e.localizedMessage ?: "Bilinmeyen hata"}"
         }
-    }
-
-    private fun extractText(obj: Any?): String? {
-        when (obj) {
-            is JSONObject -> {
-                val type = obj.optString("type")
-                if (type != "thought" && obj.has("text")) {
-                    val t = obj.optString("text")
-                    if (t.isNotBlank()) return t
-                }
-                listOf("outputs", "output", "steps", "candidates", "parts").forEach { key ->
-                    val arr = obj.optJSONArray(key)
-                    if (arr != null) {
-                        for (i in arr.length() - 1 downTo 0) {
-                            val found = extractText(arr.opt(i))
-                            if (!found.isNullOrBlank()) return found
-                        }
-                    }
-                }
-                obj.optJSONObject("content")?.let { c ->
-                    extractText(c)?.let { return it }
-                }
-            }
-            is JSONArray -> {
-                for (i in obj.length() - 1 downTo 0) {
-                    val found = extractText(obj.opt(i))
-                    if (!found.isNullOrBlank()) return found
-                }
-            }
-        }
-        return null
     }
 }
